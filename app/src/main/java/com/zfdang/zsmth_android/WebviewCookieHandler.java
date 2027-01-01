@@ -42,7 +42,13 @@ public final class WebviewCookieHandler implements CookieJar {
             List<Cookie> cookies = new ArrayList<>(cookieHeaders.length);
 
             for (String header : cookieHeaders) {
-                cookies.add(Cookie.parse(url, header));
+                String trimmed = header.trim();
+                if (!trimmed.isEmpty()) {
+                    Cookie parsed = Cookie.parse(url, trimmed);
+                    if (parsed != null) {
+                        cookies.add(parsed);
+                    }
+                }
             }
 
             return cookies;

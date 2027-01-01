@@ -3,6 +3,7 @@ package com.zfdang.zsmth_android;
 import android.os.Bundle;
 import android.util.Log;
 import android.webkit.ConsoleMessage;
+import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -11,8 +12,9 @@ import android.webkit.WebView;
 public class WebviewLoginActivity extends SMTHBaseActivity {
 
     private static final String TAG = "WebviewLoginActivity";
+    static final String LOGIN_URL = WebviewLoginClient.LOGIN_URL;
     private WebView mWebView;
-    private String url = "https://m.newsmth.net/index";
+    private String url = LOGIN_URL;
 
     private String username;
     private String password;
@@ -80,6 +82,12 @@ public class WebviewLoginActivity extends SMTHBaseActivity {
             // Only set hardware layer on API 17+ to be safe
             if (android.os.Build.VERSION.SDK_INT >= 17) {
                 mWebView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null);
+            }
+
+            CookieManager cookieManager = CookieManager.getInstance();
+            cookieManager.setAcceptCookie(true);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                cookieManager.setAcceptThirdPartyCookies(mWebView, true);
             }
 
         } catch (Throwable t) {
