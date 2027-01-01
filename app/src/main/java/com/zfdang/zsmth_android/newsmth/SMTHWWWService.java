@@ -10,6 +10,7 @@ import retrofit2.http.Field;
 import retrofit2.http.FieldMap;
 import retrofit2.http.FormUrlEncoded;
 import retrofit2.http.GET;
+import retrofit2.http.Header;
 import retrofit2.http.Headers;
 import retrofit2.http.POST;
 import retrofit2.http.Path;
@@ -33,16 +34,14 @@ public interface SMTHWWWService {
     @POST("/nForum/user/ajax_logout.json")
     Observable<AjaxResponse> logout();
 
-    // 用户在收藏夹里创建的目录
-    // http://www.newsmth.net/bbsfav.php?select=1
-    @GET("/bbsfav.php")
-    Observable<ResponseBody> getFavoriteBoardsInFolder(@Query("select") String path);
-
-    // 收藏夹里的二级版面
-    // https://www.newsmth.net/bbsdoc.php?board=SecondHand
-    //   ==> bbsboa.php?group=5&group2=677
-    @GET("/bbsdoc.php")
-    Observable<ResponseBody> getFavoriteBoardsInSection(@Query("board") String boardEngName);
+    // 用户在收藏夹里的根目录或自定义目录
+    // https://www.newsmth.net/nForum/flist.json?uid=<uid>&root=list-favor (or root=f-1)
+    @Headers("X-Requested-With:XMLHttpRequest")
+    @GET("/nForum/flist.json")
+    Observable<ResponseBody> getFavoriteBoardsInFolder(
+            @Query("uid") String uid,
+            @Query("root") String root,
+            @Header("X-NForum-Guest") String guest);
 
     @GET("/nForum/section/{section}?ajax")
     Observable<ResponseBody> getBoardsBySection(@Path("section") String section);

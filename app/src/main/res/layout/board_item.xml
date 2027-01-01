@@ -1,41 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--this fragment is shared by fragment_all_board & fragment_favorite_board-->
-<RelativeLayout
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="fill_parent"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:minHeight="52dp"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
     android:background="@drawable/recyclerview_item_bg"
-    android:paddingBottom="2dp"
-    android:paddingLeft="2dp"
+    android:paddingBottom="8dp"
+    android:paddingLeft="8dp"
     android:paddingRight="8dp"
-    android:paddingTop="2dp"
+    android:paddingTop="8dp"
     >
 
-  <TextView
-      android:id="@+id/CategoryName"
-      android:layout_width="fill_parent"
+  <RelativeLayout
+      android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:text="Category"
-      android:textColor="@color/board_item_category"
-      />
+      >
+    <TextView
+        android:id="@+id/CategoryName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Category"
+        android:textColor="@color/board_item_category"
+        />
 
-  <TextView
-      android:id="@+id/ModeratorID"
-      android:layout_width="fill_parent"
-      android:layout_height="wrap_content"
-      android:gravity="right"
-      android:maxLength="25"
-      android:text="版主"
-      android:textColor="@color/board_item_moderator"
-      />
+    <TextView
+        android:id="@+id/ModeratorID"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="right"
+        android:maxLength="25"
+        android:text="版主"
+        android:textColor="@color/board_item_moderator"
+        />
+  </RelativeLayout>
 
   <TextView
       android:id="@+id/BoardName"
-      android:layout_width="fill_parent"
+      android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:layout_below="@+id/CategoryName"
       android:text="[engBoard]chsBoard"
       android:textColor="@color/board_item_boardname"
       android:textSize="@dimen/zsmth_font_size_medium"
       />
-</RelativeLayout>
+</LinearLayout>
