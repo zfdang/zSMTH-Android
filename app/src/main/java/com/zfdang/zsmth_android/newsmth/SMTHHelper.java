@@ -13,6 +13,10 @@ import android.util.Log;
 import com.esotericsoftware.kryo.Kryo;
 import com.esotericsoftware.kryo.io.Input;
 import com.esotericsoftware.kryo.io.Output;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.zfdang.SMTHApplication;
 import com.zfdang.zsmth_android.Settings;
 import com.zfdang.zsmth_android.WebviewCookieHandler;
@@ -37,10 +41,14 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.security.cert.CertificateException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -59,6 +67,7 @@ import io.reactivex.functions.Predicate;
 import io.reactivex.schedulers.Schedulers;
 import okhttp3.Cache;
 import okhttp3.Interceptor;
+import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -986,6 +995,96 @@ public class SMTHHelper {
     return boards;
   }
 
+  public static String toFavoriteRoot(String path) {
+    if (path == null || path.trim().isEmpty()) {
+      return "list-favor";
+    }
+    String trimmed = path.trim();
+    if (trimmed.startsWith("f-") || "list-favor".equals(trimmed)) {
+      return trimmed;
+    }
+    return "f-" + trimmed;
+  }
+
+  static String decodeNForumJsonResponse(byte[] bytes, MediaType contentType) {
+    Charset charset = contentType != null ? contentType.charset(StandardCharsets.UTF_8) : StandardCharsets.UTF_8;
+    if (charset == null) {
+      charset = StandardCharsets.UTF_8;
+    }
+    String name = charset.name();
+    if ("GBK".equalsIgnoreCase(name) || "GB2312".equalsIgnoreCase(name)) {
+      charset = Charset.forName("GB18030");
+    }
+    return new String(bytes, charset);
+  }
+
+  public static List<Board> ParseFavoriteBoardsFromNForumJson(String json) {
+    List<Board> boards = new ArrayList<>();
+    if (json == null || json.trim().isEmpty()) {
+      return boards;
+    }
+
+    JsonElement rootElement = JsonParser.parseString(json.trim());
+    if (!rootElement.isJsonArray()) {
+      return boards;
+    }
+
+    Pattern boardPattern = Pattern.compile("^/nForum/board/([A-Za-z0-9_.-]+)$");
+    Pattern sectionPattern = Pattern.compile("^/nForum/section/([A-Za-z0-9_.-]+)$");
+
+    JsonArray rows = rootElement.getAsJsonArray();
+    for (JsonElement element : rows) {
+      if (!element.isJsonObject()) {
+        continue;
+      }
+      JsonObject obj = element.getAsJsonObject();
+      if (!obj.has("t") || obj.get("t").isJsonNull()) {
+        continue;
+      }
+      String html = obj.get("t").getAsString();
+      String id = obj.has("id") && !obj.get("id").isJsonNull() ? obj.get("id").getAsString().trim() : "";
+
+      Document doc = Jsoup.parseBodyFragment(html);
+      Element link = doc.selectFirst("a");
+      if (link == null) {
+        continue;
+      }
+
+      String href = link.attr("href").trim();
+      String label = link.text().trim();
+      if (label.isEmpty()) {
+        label = link.attr("title").trim();
+      }
+
+      if ((id.matches("^f-[0-9]+$") && "javascript:void(0)".equalsIgnoreCase(href))
+          || id.matches("^f-[0-9]+$")) {
+        Board board = new Board();
+        board.initAsFolder(id, label);
+        boards.add(board);
+        continue;
+      }
+
+      Matcher boardMatcher = boardPattern.matcher(href);
+      if (boardMatcher.matches()) {
+        String engName = boardMatcher.group(1);
+        Board board = new Board();
+        board.initAsBoard(engName, label, "", "");
+        boards.add(board);
+        continue;
+      }
+
+      Matcher sectionMatcher = sectionPattern.matcher(href);
+      if (sectionMatcher.matches()) {
+        String sectionId = sectionMatcher.group(1);
+        Board board = new Board();
+        board.initAsSection(sectionId, label);
+        boards.add(board);
+      }
+    }
+
+    return boards;
+  }
+
   // sample input: mailbox_response.html, refer_at_posts.html
   public static List<Mail> ParseMailsFromWWW(String content) {
     List<Mail> mails = new ArrayList<>();
@@ -1187,52 +1286,108 @@ public class SMTHHelper {
     }
   }
 
+  private static String resolveActiveFavoriteUserId() {
+    if (SMTHApplication.activeUser != null
+        && !TextUtils.isEmpty(SMTHApplication.activeUser.getId())
+        && !"guest".equalsIgnoreCase(SMTHApplication.activeUser.getId())) {
+      return SMTHApplication.activeUser.getId();
+    }
+    try {
+      UserStatus status = SMTHHelper.getInstance().wService.queryActiveUserStatus().blockingFirst();
+      if (status != null
+          && status.is_login()
+          && !TextUtils.isEmpty(status.getId())
+          && !"guest".equalsIgnoreCase(status.getId())) {
+        SMTHApplication.activeUser = status;
+        return status.getId();
+      }
+    } catch (Exception e) {
+      Log.w(TAG, "Failed to query active user status before loading favorites", e);
+    }
+    return null;
+  }
+
+  private static void enrichFavoriteBoardMetadata(List<Board> favorites) {
+    if (favorites == null || favorites.isEmpty()) {
+      return;
+    }
+    List<Board> allBoards = LoadBoardListFromCache(BOARD_TYPE_ALL, null);
+    if (allBoards == null || allBoards.isEmpty()) {
+      return;
+    }
+    Map<String, Board> byEngName = new HashMap<>(allBoards.size());
+    for (Board b : allBoards) {
+      if (b != null && b.isBoard() && b.getBoardEngName() != null) {
+        byEngName.put(b.getBoardEngName().toLowerCase(), b);
+      }
+    }
+    for (Board fav : favorites) {
+      if (fav != null && fav.isBoard() && fav.getBoardEngName() != null
+          && (fav.getCategoryName() == null || fav.getCategoryName().isEmpty())) {
+        Board cached = byEngName.get(fav.getBoardEngName().toLowerCase());
+        if (cached != null) {
+          String chsName = (fav.getBoardChsName() != null && !fav.getBoardChsName().isEmpty())
+              ? fav.getBoardChsName() : cached.getBoardChsName();
+          String category = cached.getCategoryName() != null ? cached.getCategoryName() : "";
+          String moderator = cached.getModerator() != null ? cached.getModerator() : "";
+          fav.initAsBoard(fav.getBoardEngName(), chsName, category, moderator);
+        }
+      }
+    }
+  }
+
   public static List<Board> LoadFavoriteBoardsInFolder(final String path) {
-    Iterable<Board> its = SMTHHelper.getInstance().wService.getFavoriteBoardsInFolder(path)
+    final String uid = resolveActiveFavoriteUserId();
+    if (uid == null) {
+      List<Board> results = new ArrayList<>();
+      Board board = new Board();
+      board.initAsInvalid("您还没有登录，或者长时间没有动作，请您重新登录！\n登录后，请点击右上角'刷新'收藏夹内容。");
+      results.add(board);
+      return results;
+    }
+
+    final String root = toFavoriteRoot(path);
+    Iterable<Board> its = SMTHHelper.getInstance().wService.getFavoriteBoardsInFolder(uid, root, "0")
         .flatMap(new Function<ResponseBody, Observable<Board>>() {
           @Override
           public Observable<Board> apply(@NonNull ResponseBody responseBody) throws Exception {
             try {
-              String response = SMTHHelper.DecodeResponseFromWWW(responseBody.bytes());
-              // Log.d(TAG, response);
-              List<Board> boards = SMTHHelper.ParseFavoriteBoardsFromWWW(response);
+              String response = decodeNForumJsonResponse(responseBody.bytes(), responseBody.contentType());
+              List<Board> boards = SMTHHelper.ParseFavoriteBoardsFromNForumJson(response);
               return Observable.fromIterable(boards);
             } catch (Exception e) {
               Log.e(TAG, "Failed to load favorite {" + path + "}");
               Log.e(TAG, Log.getStackTraceString(e));
-              return null;
+              return Observable.error(e);
             }
           }
         }).blockingIterable();
 
     List<Board> results = MakeList.makeList(its);
 
-    SaveBoardListToCache(results, BOARD_TYPE_FAVORITE, path);
+    enrichFavoriteBoardMetadata(results);
+
+    if (!results.isEmpty() && !results.get(0).isInvalid()) {
+      SaveBoardListToCache(results, BOARD_TYPE_FAVORITE, path);
+    }
 
     return results;
   }
 
   public static List<Board> LoadFavoriteBoardsInSection(final String path) {
-    Iterable<Board> its = SMTHHelper.getInstance().wService.getFavoriteBoardsInSection(path)
-        .flatMap(new Function<ResponseBody, Observable<Board>>() {
-          @Override
-          public Observable<Board> apply(@NonNull ResponseBody responseBody) throws Exception {
-            try {
-              String response = SMTHHelper.DecodeResponseFromWWW(responseBody.bytes());
-              // Log.d(TAG, response);
-              List<Board> boards = SMTHHelper.ParseFavoriteBoardsFromWWW(response);
-              return Observable.fromIterable(boards);
-            } catch (Exception e) {
-              Log.e(TAG, "Failed to load favorite {" + path + "}");
-              Log.e(TAG, Log.getStackTraceString(e));
-              return null;
-            }
-          }
-        }).blockingIterable();
+    BoardSection section = new BoardSection();
+    section.sectionURL = path;
+    section.sectionName = path;
+
+    Iterable<Board> its = loadBoardsInSectionFromWWW(section).blockingIterable();
 
     List<Board> results = MakeList.makeList(its);
 
-    SaveBoardListToCache(results, BOARD_TYPE_FAVORITE, path);
+    enrichFavoriteBoardMetadata(results);
+
+    if (!results.isEmpty() && !results.get(0).isInvalid()) {
+      SaveBoardListToCache(results, BOARD_TYPE_FAVORITE, path);
+    }
 
     return results;
   }
@@ -1363,7 +1518,7 @@ public class SMTHHelper {
         String folderChsName;
         String folderEngName;
 
-        Pattern boardPattern = Pattern.compile("/nForum/board/(\\w+)");
+        Pattern boardPattern = Pattern.compile("/nForum/board/([A-Za-z0-9_.-]+)");
         Matcher boardMatcher = boardPattern.matcher(temp);
         if (boardMatcher.find()) {
           engBoardName = boardMatcher.group(1);
@@ -1385,7 +1540,7 @@ public class SMTHHelper {
           // Log.d(TAG, board.toString());
         }
 
-        Pattern sectionPattern = Pattern.compile("/nForum/section/(\\w+)");
+        Pattern sectionPattern = Pattern.compile("/nForum/section/([A-Za-z0-9_.-]+)");
         Matcher sectionMatcher = sectionPattern.matcher(temp);
         if (sectionMatcher.find()) {
           // it's a section

@@ -41,19 +41,33 @@ public class BoardRecyclerViewAdapter extends RecyclerView.Adapter<BoardRecycler
     Board board = holder.mItem;
 
     if (board.isFolder()) {
+      holder.mCategoryView.setVisibility(View.VISIBLE);
       holder.mCategoryView.setText("[" + board.getCategoryName() + "]");
       holder.mModeratorView.setVisibility(View.GONE);
       holder.mNameView.setText(board.getFolderName());
     } else if (board.isSection()) {
+      holder.mCategoryView.setVisibility(View.VISIBLE);
       holder.mCategoryView.setText("[" + board.getCategoryName() + "]");
       holder.mModeratorView.setVisibility(View.GONE);
       holder.mNameView.setText(board.getSectionName());
     } else if(board.isBoard()){
-      holder.mCategoryView.setText("[" + board.getCategoryName() + "]");
-      holder.mModeratorView.setVisibility(View.VISIBLE);
-      holder.mModeratorView.setText(board.getModerator());
+      String category = board.getCategoryName();
+      if (category != null && !category.isEmpty()) {
+        holder.mCategoryView.setVisibility(View.VISIBLE);
+        holder.mCategoryView.setText("[" + category + "]");
+      } else {
+        holder.mCategoryView.setVisibility(View.GONE);
+      }
+      String moderator = board.getModerator();
+      if (moderator != null && !moderator.isEmpty()) {
+        holder.mModeratorView.setVisibility(View.VISIBLE);
+        holder.mModeratorView.setText(moderator);
+      } else {
+        holder.mModeratorView.setVisibility(View.GONE);
+      }
       holder.mNameView.setText(board.getBoardName());
     } else if(board.isInvalid()) {
+      holder.mCategoryView.setVisibility(View.VISIBLE);
       holder.mCategoryView.setText("[" + board.getCategoryName() + "]");
       holder.mModeratorView.setVisibility(View.GONE);
       holder.mNameView.setText(board.getBoardName());
