@@ -177,8 +177,22 @@ public class SMTHHelper {
     mHttpClient = getUnsafeOkHttpClient().newBuilder().addInterceptor(logging).addInterceptor(new Interceptor() {
       @Override
       public Response intercept(Chain chain) throws IOException {
-        Request request = chain.request().newBuilder().header("User-Agent", USER_AGENT).build();
-        return chain.proceed(request);
+        Request original = chain.request();
+        Request.Builder builder = original.newBuilder().header("User-Agent", USER_AGENT);
+        if ("www.newsmth.net".equalsIgnoreCase(original.url().host())) {
+          if (original.header("X-Requested-With") != null && original.header("X-NForum-Desktop") == null) {
+            builder.header("X-NForum-Desktop", "85");
+          }
+          if ("POST".equalsIgnoreCase(original.method())) {
+            if (original.header("Origin") == null) {
+              builder.header("Origin", "https://www.newsmth.net");
+            }
+            if (original.header("Referer") == null) {
+              builder.header("Referer", "https://www.newsmth.net/nForum/mainpage");
+            }
+          }
+        }
+        return chain.proceed(builder.build());
       }
     }).addNetworkInterceptor(new Interceptor() {
       // for error response, do not cache its content

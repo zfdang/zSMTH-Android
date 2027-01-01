@@ -29,8 +29,8 @@ public interface SMTHWWWService {
             @Field("id") String username, @Field("passwd") String password, @Field("CookieDate") String CookieDate);
 
     // {"ajax_st":1,"ajax_code":"0005","ajax_msg":"操作成功"}
-    @Headers("X-Requested-With:XMLHttpRequest")
-    @GET("/nForum/user/ajax_logout.json")
+    @Headers({"X-Requested-With:XMLHttpRequest", "Content-Type: application/x-www-form-urlencoded"})
+    @POST("/nForum/user/ajax_logout.json")
     Observable<AjaxResponse> logout();
 
     // 用户在收藏夹里创建的目录
